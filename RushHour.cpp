@@ -227,3 +227,129 @@ float pal[26][3] = {
 // colours that other cars may use (never red or yellow)
 const int CAR_PALETTE[6] = { K_BLUE, K_LIMECAR, K_PURPLE,
                              K_TEAL, K_SLATE, K_DKGREEN };
+// Day 2 :Obstacle/car/passenger placement and new game setup
+
+void placeObstacles() {
+    obsCount = 0;
+    int tries = 0;
+    while (obsCount < NUMOBS && tries < 3000) {
+        tries++;
+        int r = rnd(BOARD), c = rnd(BOARD);
+        if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 3) continue;
+
+        // an obstacle must never cut the roads into separate parts
+        obsR[obsCount] = r;
+        obsC[obsCount] = c;
+        obsType[obsCount] = obsCount % 2;       // alternate tree / box
+        obsCount++;
+        if (countReachable() != countRoads() - obsCount - pasCount) obsCount--;
+    }
+}
+
+int addCar() {
+    if (carCount >= MAXCARS) return 0;
+    for (int tries = 0; tries < 1000; tries++) {
+        int r = rnd(BOARD), c = rnd(BOARD);
+        if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 5) continue;
+        carR[carCount] = r;
+        carC[carCount] = c;
+        carDir[carCount] = rnd(4);
+        carCol[carCount] = CAR_PALETTE[rnd(6)];
+        carFlag[carCount] = 0;
+        carCount++;
+        return 1;
+    }
+    return 0;
+}
+
+// Is (r, c) the destination of someone (a waiting passenger, or the
+// one already in the taxi)?
+int isSomeonesDestination(int r, int c) {
+    for (int i = 0; i < pasCount; i++)
+        if (pasDR[i] == r && pasDC[i] == c) return 1;
+    return (carrying && destR == r && destC == c);
+}
+
+int spawnPassenger() {
+    if (pasCount >= MAXPAS) return 0;
+    for (int tries = 0; tries < 1000; tries++) {
+        int r = rnd(BOARD), c = rnd(BOARD);
+        if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 3) continue;
+        if (isSomeonesDestination(r, c)) continue;
+
+        // pick a destination: a road cell, not an obstacle, not
+        // the pickup location (and preferably far away)
+        int dr = r, dc = c;
+        for (int t = 0; t < 600; t++) {
+            int rr = rnd(BOARD), cc = rnd(BOARD);
+            int minDist = (t < 400) ? 6 : 1;
+            if (isRoad(rr, cc) && obsAt(rr, cc) < 0 && pasAt(rr, cc) < 0 &&
+                manhattan(rr, cc, r, c) >= minDist) {
+                dr = rr; dc = cc;
+                break;
+            }
+        }
+        if (dr == r && dc == c) continue;
+
+        pasR[pasCount] = r;   pasC[pasCount] = c;
+        pasDR[pasCount] = dr; pasDC[pasCount] = dc;
+        pasCount++;
+
+        // a person must never cut the roads into separate parts
+        if (countReachable() != countRoads() - obsCount - pasCount) {
+            pasCount--;
+            continue;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+void removePassenger(int idx) {
+    for (int i = idx; i < pasCount - 1; i++) {
+        pasR[i] = pasR[i + 1];   pasC[i] = pasC[i + 1];
+        pasDR[i] = pasDR[i + 1]; pasDC[i] = pasDC[i + 1];
+    }
+    pasCount--;
+}
+
+// the board must always have between 3 and 5 waiting passengers
+void refillPassengers() {
+    int want = 3 + rnd(3);
+    while (pasCount < want)
+        if (!spawnPassenger()) break;
+}
+
+//  NEW GAME
+void newGame() {
+    freeGame();
+    taxiR = 0; taxiC = 0;
+    pasCount = 0; obsCount = 0;
+    generateBoard();
+
+    carR = new int[MAXCARS];  carC = new int[MAXCARS];
+    carDir = new int[MAXCARS]; carCol = new int[MAXCARS];
+    carFlag = new int[MAXCARS];
+    obsR = new int[NUMOBS];   obsC = new int[NUMOBS];
+    obsType = new int[NUMOBS];
+    pasR = new int[MAXPAS];   pasC = new int[MAXPAS];
+    pasDR = new int[MAXPAS];  pasDC = new int[MAXPAS];
+
+    carrying = 0;
+    score = 0; delivered = 0;
+    heldDir = tapDir = -1;
+    autoMode = 0; paused = 0;
+    gameMs = 0; lastTaxiMs = 0; lastCarMs = 0;
+    carDelay = 450;
+    resultWin = 0;
+    msg[0] = 0; msgEnd = 0;
+
+    placeObstacles();
+    for (int i = 0; i < 4; i++) addCar();
+    refillPassengers();
+
+    lastRealMs = glutGet(GLUT_ELAPSED_TIME);
+    state = ST_PLAY;
+}
+
+
