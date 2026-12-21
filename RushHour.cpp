@@ -1,3 +1,5 @@
+
+cons
 // ============================================================
 //  game.cpp  -  Rush Hour  (1 player taxi game)
 //  Department of Computing
@@ -10,7 +12,7 @@
 //  Only these concepts are used (as required by the project):
 //    conditional statements, loops, functions, arrays, pointers,
 //    dynamic memory allocation (new / delete) and file handling.
-//  There are NO structs, classes, vectors or STL containers.
+//    There are NO structs, classes, vectors or STL containers.
 //
 //  CONTROLS
 //    Menus   : Up/Down + Enter, or press the number shown
@@ -26,6 +28,7 @@
 #include <cstdio>
 #include <cstdlib>
 using namespace std;
+
 // ============================================================
 //  CONSTANTS
 // ============================================================
@@ -35,7 +38,134 @@ const int WIN_W    = 1020;
 const int WIN_H    = 840;
 const int PANEL_X  = BOARD * CELL;   // side panel starts here (x = 800)
 
-const int MAXCARS  = 14;        // max number of other cars on the board
+//  GLOBAL GAME DATA
+int state   = ST_MENU;
+int menuSel = 0;
+// --- the board: grid[row][col], 0 = road, 1 = building (dynamic) ---
+int** grid = 0;
+// --- other cars (parallel dynamic arrays) ---
+int* carR = 0;   int* carC = 0;   int* carDir = 0;
+int* carCol = 0; int* carFlag = 0;
+int  carCount = 0;
+// --- obstacles: trees and boxes (parallel dynamic arrays) ---
+int* obsR = 0;   int* obsC = 0;   int* obsType = 0;   // 0 tree, 1 box
+int  obsCount = 0;
+// --- waiting passengers (parallel dynamic arrays) ---
+int* pasR = 0;   int* pasC = 0;   // where the passenger stands
+int* pasDR = 0;  int* pasDC = 0;  // where the passenger wants to go
+int  pasCount = 0;
+// --- the player's taxi ---
+int taxiR = 0, taxiC = 0;
+int taxiType = 0;          // 0 = yellow (fast), 1 = red (slow)
+int carrying = 0;          // 1 when a passenger is on board
+int destR = 0, destC = 0;  // destination of the passenger on board
+int score = 0;
+int delivered = 0;
+// --- player name ---
+char playerName[NAMELEN + 1] = "";
+int  nameLen = 0;
+// --- leaderboard (arrays of size 5, loaded from highscores.txt) ---
+int  hsScore[5];
+char hsName[5][20];
+int  hsCount = 0;
+// --- input / timing ---
+int heldDir = -1;          // arrow key currently held (-1 = none)
+int tapDir  = -1;          // arrow key pressed since last move
+int autoMode = 0;
+int paused = 0;
+int gameMs = 0;            // game clock in milliseconds
+int lastRealMs = 0;
+int lastTaxiMs = 0, lastCarMs = 0;
+int carDelay = 450;        // ms between car moves (smaller = faster)
+int resultWin = 0;
+// --- short message shown in the side panel ---
+char msg[64] = "";
+int  msgEnd = 0;
+
+//  SMALL HELPERS (pointer based string functions)
+int strLen(const char* s) {
+    int n = 0;
+    while (*s) { n++; s++; }
+    return n;
+}
+
+void copyStr(char* dst, const char* src) {
+    while (*src) { *dst = *src; dst++; src++; }
+    *dst = 0;
+}
+// random integer in [0, n-1]
+int rnd(int n) {
+    if (n <= 1) return 0;
+    return (int)GetRandInRange(0, n);
+}
+void setMsg(const char* s) {
+    copyStr(msg, s);
+    msgEnd = gameMs + 2200;
+}
+
+void setMsgNum(const char* s, int pts) {
+    snprintf(msg, sizeof(msg), "%s %d", s, pts);
+    msgEnd = gameMs + 2200;
+}
+
+//  CELL QUERIES
+int inside(int r, int c) {
+    return (r >= 0 && r < BOARD && c >= 0 && c < BOARD);
+}
+
+int isRoad(int r, int c) {
+    return (inside(r, c) && grid[r][c] == 0);
+}
+
+int manhattan(int r1, int c1, int r2, int c2) {
+    int a = r1 - r2, b = c1 - c2;
+    if (a < 0) a = -a;
+    if (b < 0) b = -b;
+    return a + b;
+}
+
+int carAt(int r, int c) {
+    for (int i = 0; i < carCount; i++)
+        if (carR[i] == r && carC[i] == c) return i;
+    return -1;
+}
+
+int obsAt(int r, int c) {
+    for (int i = 0; i < obsCount; i++)
+        if (obsR[i] == r && obsC[i] == c) return i;
+    return -1;
+}
+
+int pasAt(int r, int c) {
+    for (int i = 0; i < pasCount; i++)
+        if (pasR[i] == r && pasC[i] == c) return i;
+    return -1;
+}
+// a road cell with nothing on it
+int cellFree(int r, int c) {
+    if (!isRoad(r, c)) return 0;
+    if (carAt(r, c) >= 0 || obsAt(r, c) >= 0 || pasAt(r, c) >= 0) return 0;
+    if (r == taxiR && c == taxiC) return 0;
+    return 1;
+}
+
+//  MEMORY MANAGEMENT
+void freeGame() {
+    if (grid) {
+        for (int r = 0; r < BOARD; r++) delete[] grid[r];
+        delete[] grid;
+        grid = 0;
+    }
+    delete[] carR;  delete[] carC;  delete[] carDir;
+    delete[] carCol; delete[] carFlag;
+    delete[] obsR;  delete[] obsC;  delete[] obsType;
+    delete[] pasR;  delete[] pasC;  delete[] pasDR; delete[] pasDC;
+    carR = carC = carDir = carCol = carFlag = 0;
+    obsR = obsC = obsType = 0;
+    pasR = pasC = pasDR = pasDC = 0;
+    carCount = obsCount = pasCount = 0;
+}
+int MAXCARS  = 14;        // max number of other cars on the board
 const int MAXPAS   = 5;         // max waiting passengers
 const int NUMOBS   = 8;         // trees + boxes
 const int GAME_MS  = 180000;    // 3 minutes
@@ -98,15 +228,13 @@ float pal[26][3] = {
 const int CAR_PALETTE[6] = { K_BLUE, K_LIMECAR, K_PURPLE,
                              K_TEAL, K_SLATE, K_DKGREEN };
 
-//day2.
-//  BOARD GENERATION  (bonus: random board, 35% buildings,
-//  every road cell and every corner is reachable)
+// DAY 2: BOARD GENERATION
 // ============================================================
 // Flood fill from the taxi over roads that have no obstacle and
-// no waiting passenger on them.  Returns how many cells were reached.
+// no waiting passenger on them. Returns how many cells were reached.
 int countReachable() {
     int total = BOARD * BOARD;
-    int* seen  = new int[total];
+    int* seen = new int[total];
     int* queue = new int[total];
     for (int i = 0; i < total; i++) seen[i] = 0;
 
@@ -140,8 +268,7 @@ int countRoads() {
     return n;
 }
 
-// cells that must always stay road: the four corners and the
-// cells around the taxi's starting corner
+// Cells that must always stay road.
 int isProtected(int r, int c) {
     if ((r == 0 || r == BOARD - 1) && (c == 0 || c == BOARD - 1)) return 1;
     if (r <= 1 && c <= 1) return 1;
@@ -156,17 +283,15 @@ void generateBoard() {
     }
     obsCount = 0;
 
-    int target = BOARD * BOARD * 35 / 100;     // 140 building cells
+    int target = BOARD * BOARD * 35 / 100;
     int built = 0;
     int attempts = 0;
 
     while (built < target && attempts < 8000) {
         attempts++;
-        // strict mode keeps a one-cell road gap between buildings
-        // (nicer looking). After many tries we relax the rule.
         int strict = (attempts < 3500);
 
-        int len = 2 + rnd(4);                  // bars of 2..5 cells
+        int len = 2 + rnd(4);
         if (built + len > target) len = target - built;
         int horizontal = rnd(2);
         int r0 = rnd(BOARD), c0 = rnd(BOARD);
@@ -195,7 +320,6 @@ void generateBoard() {
 
         for (int k = 0; k < len; k++) grid[br[k]][bc[k]] = 1;
 
-        // keep the bar only if every road cell is still reachable
         if (countReachable() == countRoads()) {
             built += len;
         } else {
@@ -203,3 +327,122 @@ void generateBoard() {
         }
     }
 }
+
+// DAY 2: OBSTACLE, CAR AND PASSENGER PLACEMENT
+
+void placeObstacles() {
+    obsCount = 0;
+    int tries = 0;
+    while (obsCount < NUMOBS && tries < 3000) {
+        tries++;
+        int r = rnd(BOARD), c = rnd(BOARD);
+        if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 3) continue;
+
+        obsR[obsCount] = r;
+        obsC[obsCount] = c;
+        obsType[obsCount] = obsCount % 2;
+        obsCount++;
+        if (countReachable() != countRoads() - obsCount - pasCount) obsCount--;
+    }
+}
+
+int addCar() {
+    if (carCount >= MAXCARS) return 0;
+    for (int tries = 0; tries < 1000; tries++) {
+        int r = rnd(BOARD), c = rnd(BOARD);
+        if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 5) continue;
+        carR[carCount] = r;
+        carC[carCount] = c;
+        carDir[carCount] = rnd(4);
+        carCol[carCount] = CAR_PALETTE[rnd(6)];
+        carFlag[carCount] = 0;
+        carCount++;
+        return 1;
+    }
+    return 0;
+}
+
+int isSomeonesDestination(int r, int c) {
+    for (int i = 0; i < pasCount; i++)
+        if (pasDR[i] == r && pasDC[i] == c) return 1;
+    return (carrying && destR == r && destC == c);
+}
+
+int spawnPassenger() {
+    if (pasCount >= MAXPAS) return 0;
+    for (int tries = 0; tries < 1000; tries++) {
+        int r = rnd(BOARD), c = rnd(BOARD);
+        if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 3) continue;
+        if (isSomeonesDestination(r, c)) continue;
+
+        int dr = r, dc = c;
+        for (int t = 0; t < 600; t++) {
+            int rr = rnd(BOARD), cc = rnd(BOARD);
+            int minDist = (t < 400) ? 6 : 1;
+            if (isRoad(rr, cc) && obsAt(rr, cc) < 0 && pasAt(rr, cc) < 0 &&
+                manhattan(rr, cc, r, c) >= minDist) {
+                dr = rr; dc = cc;
+                break;
+            }
+        }
+        if (dr == r && dc == c) continue;
+
+        pasR[pasCount] = r;   pasC[pasCount] = c;
+        pasDR[pasCount] = dr; pasDC[pasCount] = dc;
+        pasCount++;
+
+        if (countReachable() != countRoads() - obsCount - pasCount) {
+            pasCount--;
+            continue;
+        }
+        return 1;
+    }
+    return 0;
+}
+
+void removePassenger(int idx) {
+    for (int i = idx; i < pasCount - 1; i++) {
+        pasR[i] = pasR[i + 1];   pasC[i] = pasC[i + 1];
+        pasDR[i] = pasDR[i + 1]; pasDC[i] = pasDC[i + 1];
+    }
+    pasCount--;
+}
+
+void refillPassengers() {
+    int want = 3 + rnd(3);
+    while (pasCount < want)
+        if (!spawnPassenger()) break;
+}
+
+// NEW GAME
+void newGame() {
+    freeGame();
+    taxiR = 0; taxiC = 0;
+    pasCount = 0; obsCount = 0;
+    generateBoard();
+
+    carR = new int[MAXCARS];  carC = new int[MAXCARS];
+    carDir = new int[MAXCARS]; carCol = new int[MAXCARS];
+    carFlag = new int[MAXCARS];
+    obsR = new int[NUMOBS];   obsC = new int[NUMOBS];
+    obsType = new int[NUMOBS];
+    pasR = new int[MAXPAS];   pasC = new int[MAXPAS];
+    pasDR = new int[MAXPAS];  pasDC = new int[MAXPAS];
+
+    carrying = 0;
+    score = 0; delivered = 0;
+    heldDir = tapDir = -1;
+    autoMode = 0; paused = 0;
+    gameMs = 0; lastTaxiMs = 0; lastCarMs = 0;
+    carDelay = 450;
+    resultWin = 0;
+    msg[0] = 0; msgEnd = 0;
+
+    placeObstacles();
+    for (int i = 0; i < 4; i++) addCar();
+    refillPassengers();
+
+    lastRealMs = glutGet(GLUT_ELAPSED_TIME);
+    state = ST_PLAY;
+}
+
