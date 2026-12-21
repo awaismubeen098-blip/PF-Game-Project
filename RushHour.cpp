@@ -227,7 +227,108 @@ float pal[26][3] = {
 // colours that other cars may use (never red or yellow)
 const int CAR_PALETTE[6] = { K_BLUE, K_LIMECAR, K_PURPLE,
                              K_TEAL, K_SLATE, K_DKGREEN };
-// Day 2 :Obstacle/car/passenger placement and new game setup
+
+// DAY 2: BOARD GENERATION
+// ============================================================
+// Flood fill from the taxi over roads that have no obstacle and
+// no waiting passenger on them. Returns how many cells were reached.
+int countReachable() {
+    int total = BOARD * BOARD;
+    int* seen = new int[total];
+    int* queue = new int[total];
+    for (int i = 0; i < total; i++) seen[i] = 0;
+
+    int head = 0, tail = 0, reached = 0;
+    int start = taxiR * BOARD + taxiC;
+    seen[start] = 1;
+    queue[tail++] = start;
+    while (head < tail) {
+        int cur = queue[head++];
+        reached++;
+        int r = cur / BOARD, c = cur % BOARD;
+        for (int d = 0; d < 4; d++) {
+            int nr = r + dR[d], nc = c + dC[d];
+            if (isRoad(nr, nc) && obsAt(nr, nc) < 0 && pasAt(nr, nc) < 0 &&
+                !seen[nr * BOARD + nc]) {
+                seen[nr * BOARD + nc] = 1;
+                queue[tail++] = nr * BOARD + nc;
+            }
+        }
+    }
+    delete[] seen;
+    delete[] queue;
+    return reached;
+}
+
+int countRoads() {
+    int n = 0;
+    for (int r = 0; r < BOARD; r++)
+        for (int c = 0; c < BOARD; c++)
+            if (grid[r][c] == 0) n++;
+    return n;
+}
+
+// Cells that must always stay road.
+int isProtected(int r, int c) {
+    if ((r == 0 || r == BOARD - 1) && (c == 0 || c == BOARD - 1)) return 1;
+    if (r <= 1 && c <= 1) return 1;
+    return 0;
+}
+
+void generateBoard() {
+    grid = new int*[BOARD];
+    for (int r = 0; r < BOARD; r++) {
+        grid[r] = new int[BOARD];
+        for (int c = 0; c < BOARD; c++) grid[r][c] = 0;
+    }
+    obsCount = 0;
+
+    int target = BOARD * BOARD * 35 / 100;
+    int built = 0;
+    int attempts = 0;
+
+    while (built < target && attempts < 8000) {
+        attempts++;
+        int strict = (attempts < 3500);
+
+        int len = 2 + rnd(4);
+        if (built + len > target) len = target - built;
+        int horizontal = rnd(2);
+        int r0 = rnd(BOARD), c0 = rnd(BOARD);
+
+        int br[5], bc[5];
+        int ok = 1;
+        for (int k = 0; k < len && ok; k++) {
+            br[k] = r0 + (horizontal ? 0 : k);
+            bc[k] = c0 + (horizontal ? k : 0);
+            if (!inside(br[k], bc[k]) || grid[br[k]][bc[k]] == 1 ||
+                isProtected(br[k], bc[k])) {
+                ok = 0;
+                break;
+            }
+            if (strict) {
+                for (int dr = -1; dr <= 1 && ok; dr++)
+                    for (int dc = -1; dc <= 1; dc++)
+                        if (inside(br[k] + dr, bc[k] + dc) &&
+                            grid[br[k] + dr][bc[k] + dc] == 1) {
+                            ok = 0;
+                            break;
+                        }
+            }
+        }
+        if (!ok) continue;
+
+        for (int k = 0; k < len; k++) grid[br[k]][bc[k]] = 1;
+
+        if (countReachable() == countRoads()) {
+            built += len;
+        } else {
+            for (int k = 0; k < len; k++) grid[br[k]][bc[k]] = 0;
+        }
+    }
+}
+
+// DAY 2: OBSTACLE, CAR AND PASSENGER PLACEMENT
 
 void placeObstacles() {
     obsCount = 0;
@@ -237,10 +338,9 @@ void placeObstacles() {
         int r = rnd(BOARD), c = rnd(BOARD);
         if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 3) continue;
 
-        // an obstacle must never cut the roads into separate parts
         obsR[obsCount] = r;
         obsC[obsCount] = c;
-        obsType[obsCount] = obsCount % 2;       // alternate tree / box
+        obsType[obsCount] = obsCount % 2;
         obsCount++;
         if (countReachable() != countRoads() - obsCount - pasCount) obsCount--;
     }
@@ -262,8 +362,6 @@ int addCar() {
     return 0;
 }
 
-// Is (r, c) the destination of someone (a waiting passenger, or the
-// one already in the taxi)?
 int isSomeonesDestination(int r, int c) {
     for (int i = 0; i < pasCount; i++)
         if (pasDR[i] == r && pasDC[i] == c) return 1;
@@ -277,8 +375,6 @@ int spawnPassenger() {
         if (!cellFree(r, c) || manhattan(r, c, taxiR, taxiC) < 3) continue;
         if (isSomeonesDestination(r, c)) continue;
 
-        // pick a destination: a road cell, not an obstacle, not
-        // the pickup location (and preferably far away)
         int dr = r, dc = c;
         for (int t = 0; t < 600; t++) {
             int rr = rnd(BOARD), cc = rnd(BOARD);
@@ -295,7 +391,6 @@ int spawnPassenger() {
         pasDR[pasCount] = dr; pasDC[pasCount] = dc;
         pasCount++;
 
-        // a person must never cut the roads into separate parts
         if (countReachable() != countRoads() - obsCount - pasCount) {
             pasCount--;
             continue;
@@ -313,14 +408,13 @@ void removePassenger(int idx) {
     pasCount--;
 }
 
-// the board must always have between 3 and 5 waiting passengers
 void refillPassengers() {
     int want = 3 + rnd(3);
     while (pasCount < want)
         if (!spawnPassenger()) break;
 }
 
-//  NEW GAME
+// NEW GAME
 void newGame() {
     freeGame();
     taxiR = 0; taxiC = 0;
@@ -351,5 +445,4 @@ void newGame() {
     lastRealMs = glutGet(GLUT_ELAPSED_TIME);
     state = ST_PLAY;
 }
-
 
