@@ -97,3 +97,109 @@ float pal[26][3] = {
 // colours that other cars may use (never red or yellow)
 const int CAR_PALETTE[6] = { K_BLUE, K_LIMECAR, K_PURPLE,
                              K_TEAL, K_SLATE, K_DKGREEN };
+
+//day2.
+//  BOARD GENERATION  (bonus: random board, 35% buildings,
+//  every road cell and every corner is reachable)
+// ============================================================
+// Flood fill from the taxi over roads that have no obstacle and
+// no waiting passenger on them.  Returns how many cells were reached.
+int countReachable() {
+    int total = BOARD * BOARD;
+    int* seen  = new int[total];
+    int* queue = new int[total];
+    for (int i = 0; i < total; i++) seen[i] = 0;
+
+    int head = 0, tail = 0, reached = 0;
+    int start = taxiR * BOARD + taxiC;
+    seen[start] = 1;
+    queue[tail++] = start;
+    while (head < tail) {
+        int cur = queue[head++];
+        reached++;
+        int r = cur / BOARD, c = cur % BOARD;
+        for (int d = 0; d < 4; d++) {
+            int nr = r + dR[d], nc = c + dC[d];
+            if (isRoad(nr, nc) && obsAt(nr, nc) < 0 && pasAt(nr, nc) < 0 &&
+                !seen[nr * BOARD + nc]) {
+                seen[nr * BOARD + nc] = 1;
+                queue[tail++] = nr * BOARD + nc;
+            }
+        }
+    }
+    delete[] seen;
+    delete[] queue;
+    return reached;
+}
+
+int countRoads() {
+    int n = 0;
+    for (int r = 0; r < BOARD; r++)
+        for (int c = 0; c < BOARD; c++)
+            if (grid[r][c] == 0) n++;
+    return n;
+}
+
+// cells that must always stay road: the four corners and the
+// cells around the taxi's starting corner
+int isProtected(int r, int c) {
+    if ((r == 0 || r == BOARD - 1) && (c == 0 || c == BOARD - 1)) return 1;
+    if (r <= 1 && c <= 1) return 1;
+    return 0;
+}
+
+void generateBoard() {
+    grid = new int*[BOARD];
+    for (int r = 0; r < BOARD; r++) {
+        grid[r] = new int[BOARD];
+        for (int c = 0; c < BOARD; c++) grid[r][c] = 0;
+    }
+    obsCount = 0;
+
+    int target = BOARD * BOARD * 35 / 100;     // 140 building cells
+    int built = 0;
+    int attempts = 0;
+
+    while (built < target && attempts < 8000) {
+        attempts++;
+        // strict mode keeps a one-cell road gap between buildings
+        // (nicer looking). After many tries we relax the rule.
+        int strict = (attempts < 3500);
+
+        int len = 2 + rnd(4);                  // bars of 2..5 cells
+        if (built + len > target) len = target - built;
+        int horizontal = rnd(2);
+        int r0 = rnd(BOARD), c0 = rnd(BOARD);
+
+        int br[5], bc[5];
+        int ok = 1;
+        for (int k = 0; k < len && ok; k++) {
+            br[k] = r0 + (horizontal ? 0 : k);
+            bc[k] = c0 + (horizontal ? k : 0);
+            if (!inside(br[k], bc[k]) || grid[br[k]][bc[k]] == 1 ||
+                isProtected(br[k], bc[k])) {
+                ok = 0;
+                break;
+            }
+            if (strict) {
+                for (int dr = -1; dr <= 1 && ok; dr++)
+                    for (int dc = -1; dc <= 1; dc++)
+                        if (inside(br[k] + dr, bc[k] + dc) &&
+                            grid[br[k] + dr][bc[k] + dc] == 1) {
+                            ok = 0;
+                            break;
+                        }
+            }
+        }
+        if (!ok) continue;
+
+        for (int k = 0; k < len; k++) grid[br[k]][bc[k]] = 1;
+
+        // keep the bar only if every road cell is still reachable
+        if (countReachable() == countRoads()) {
+            built += len;
+        } else {
+            for (int k = 0; k < len; k++) grid[br[k]][bc[k]] = 0;
+        }
+    }
+}
