@@ -445,17 +445,111 @@ void newGame() {
     lastRealMs = glutGet(GLUT_ELAPSED_TIME);
     state = ST_PLAY;
 }
-//day 3
-//  LEADERBOARD  (file handling: highscores.txt)
+
+//  THE TAXI: moving, scoring, picking up and dropping off
+// ============================================================
+void applyPenalty(int pts, const char* what) {
+    score -= pts;
+    snprintf(msg, sizeof(msg), "%s -%d", what, pts);
+    msgEnd = gameMs + 2200;
+}
+
+// +1 point for every car the taxi passes (ends up side by side)
+void checkOvertake(int dr) {
+    for (int i = 0; i < carCount; i++) {
+        int side;
+        if (dr == 0)
+            side = (carC[i] == taxiC && ABS(carR[i] - taxiR) == 1);
+        else
+            side = (carR[i] == taxiR && ABS(carC[i] - taxiC) == 1);
+
+        if (side && !carFlag[i]) {
+            carFlag[i] = 1;
+            score += 1;
+            setMsg("Overtake +1");
+        }
+    }
+}
+
+void tryMoveTaxi(int d) {
+    int nr = taxiR + dR[d], nc = taxiC + dC[d];
+
+    if (!isRoad(nr, nc)) return;
+
+    if (obsAt(nr, nc) >= 0) {
+        if (taxiType == 1) applyPenalty(2, "Hit tree/box");
+        else               applyPenalty(4, "Hit tree/box");
+        heldDir = tapDir = -1;
+        return;
+    }
+
+    if (carAt(nr, nc) >= 0) {
+        if (taxiType == 1) applyPenalty(3, "Hit a car");
+        else               applyPenalty(2, "Hit a car");
+        heldDir = tapDir = -1;
+        return;
+    }
+
+    int p = pasAt(nr, nc);
+    if (p >= 0) {
+        removePassenger(p);
+        refillPassengers();
+        applyPenalty(5, "Hit a person");
+    }
+
+    taxiR = nr;
+    taxiC = nc;
+    checkOvertake(dR[d]);
+    resetOvertakeFlags();
+}
+
+// Spacebar: pick up the passenger next to the taxi, or drop off
+void doSpace() {
+    if (!carrying) {
+        for (int i = 0; i < pasCount; i++) {
+            if (manhattan(pasR[i], pasC[i], taxiR, taxiC) == 1) {
+                carrying = 1;
+                destR = pasDR[i];
+                destC = pasDC[i];
+                removePassenger(i);
+                refillPassengers();
+                setMsg("Picked up!");
+                return;
+            }
+        }
+        setMsg("No one nearby");
+    }
+    else if (taxiR == destR && taxiC == destC) {
+        score += 10;
+        delivered++;
+        carrying = 0;
+        setMsg("Dropped! +10");
+
+        if (delivered % 2 == 0) {
+            addCar();
+            carDelay -= 50;
+            if (carDelay < 120) carDelay = 120;
+            setMsg("More traffic!");
+        }
+    }
+    else {
+        setMsg("Wrong place!");
+    }
+}
+
+// LEADERBOARD
 // ============================================================
 void loadHighScores() {
     hsCount = 0;
     ifstream fin("highscores.txt");
-    if (!fin) return;                           // first game: empty board
+    if (!fin) return;
+
     while (hsCount < 5 && (fin >> hsScore[hsCount] >> setw(20) >> hsName[hsCount]))
         hsCount++;
+
     fin.close();
 }
+
 
 void saveHighScores() {
     ofstream fout("highscores.txt");
