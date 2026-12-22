@@ -445,4 +445,98 @@ void newGame() {
     lastRealMs = glutGet(GLUT_ELAPSED_TIME);
     state = ST_PLAY;
 }
+//day 3
+//  LEADERBOARD  (file handling: highscores.txt)
+// ============================================================
+void loadHighScores() {
+    hsCount = 0;
+    ifstream fin("highscores.txt");
+    if (!fin) return;                           // first game: empty board
+    while (hsCount < 5 && (fin >> hsScore[hsCount] >> setw(20) >> hsName[hsCount]))
+        hsCount++;
+    fin.close();
+}
 
+void saveHighScores() {
+    ofstream fout("highscores.txt");
+    for (int i = 0; i < hsCount; i++)
+        fout << hsScore[i] << " " << hsName[i] << "\n";
+    fout.close();
+}
+
+void addHighScore(int s, const char* name) {
+    loadHighScores();
+    if (s <= 0) return;
+    if (hsCount == 5 && s <= hsScore[4]) return;    // not good enough
+
+    // the new score takes the empty slot, or replaces the lowest one
+    int pos = (hsCount < 5) ? hsCount : 4;
+    hsScore[pos] = s;
+    copyStr(hsName[pos], name);
+    if (hsCount < 5) hsCount++;
+
+    // bubble it up to its sorted position
+    while (pos > 0 && hsScore[pos] > hsScore[pos - 1]) {
+        int ts = hsScore[pos];
+        hsScore[pos] = hsScore[pos - 1];
+        hsScore[pos - 1] = ts;
+        char tn[20];
+        copyStr(tn, hsName[pos]);
+        copyStr(hsName[pos], hsName[pos - 1]);
+        copyStr(hsName[pos - 1], tn);
+        pos--;
+    }
+    saveHighScores();
+}
+
+void endGame() {
+    state = ST_OVER;
+    resultWin = (score >= WIN_SCORE);
+    heldDir = tapDir = -1;
+    addHighScore(score, playerName);
+}
+
+
+// ============================================================
+//  OTHER CARS: movement
+// ============================================================
+int carCanGo(int i, int d) {
+    int nr = carR[i] + dR[d], nc = carC[i] + dC[d];
+    if (!isRoad(nr, nc)) return 0;
+    if (obsAt(nr, nc) >= 0 || carAt(nr, nc) >= 0 || pasAt(nr, nc) >= 0) return 0;
+    if (nr == taxiR && nc == taxiC) return 0;
+    return 1;
+}
+
+void resetOvertakeFlags() {
+    for (int i = 0; i < carCount; i++)
+        if (manhattan(carR[i], carC[i], taxiR, taxiC) >= 3) carFlag[i] = 0;
+}
+
+// Every car keeps moving (never stops) and sometimes turns.
+void moveCars() {
+    for (int i = 0; i < carCount; i++) {
+        int d = carDir[i];
+        int chosen = -1;
+
+        if (rnd(100) < 15) {                      // random turn
+            int t = rnd(4);
+            if (t != (d + 2) % 4 && carCanGo(i, t)) chosen = t;
+        }
+        if (chosen < 0 && carCanGo(i, d)) chosen = d;
+
+        if (chosen < 0) {                         // blocked: pick another way
+            int valid[4], vn = 0;
+            for (int t = 0; t < 4; t++)
+                if (t != (d + 2) % 4 && carCanGo(i, t)) valid[vn++] = t;
+            if (vn > 0) chosen = valid[rnd(vn)];
+            else if (carCanGo(i, (d + 2) % 4)) chosen = (d + 2) % 4;
+        }
+        if (chosen >= 0) {
+            carDir[i] = chosen;
+            carR[i] += dR[chosen];
+            carC[i] += dC[chosen];
+        }
+    }
+    resetOvertakeFlags();
+}
