@@ -351,7 +351,7 @@ void newGame() {
     lastRealMs = glutGet(GLUT_ELAPSED_TIME);
     state = ST_PLAY;
 }
-DAY 3 | Partner | ORIGINAL LINES 594-687
+// DAY 3 | Partner | ORIGINAL LINES 594-687
 Taxi movement, scoring, pickup and drop-off
 ========================================================================
 
@@ -441,14 +441,6 @@ void doSpace() {
         setMsg("Wrong place!");
     }
 }
-
-
-// ============================================================
-//  AUTO MODE (bonus): breadth first search for the shortest path
-// ============================================================
-
-// mode 1: avoid obstacles, people and cars
-// mode 2: avoid obstacles and people only
 
 
 
