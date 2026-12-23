@@ -634,3 +634,173 @@ void moveCars() {
     }
     resetOvertakeFlags();
 }
+
+//Day 4
+Automatic driving (BFS) and first drawing functions
+========================================================================
+
+int passable(int r, int c, int mode) {
+    if (!isRoad(r, c)) return 0;
+    if (obsAt(r, c) >= 0 || pasAt(r, c) >= 0) return 0;
+    if (mode == 1 && carAt(r, c) >= 0) return 0;
+    return 1;
+}
+
+// Returns the direction of the first step of the shortest path to
+// the current goal, or -1 if there is none.
+int autoDir(int mode) {
+    int total = BOARD * BOARD;
+    int* dist  = new int[total];
+    int* par   = new int[total];
+    int* queue = new int[total];
+    for (int i = 0; i < total; i++) { dist[i] = -1; par[i] = -1; }
+
+    int start = taxiR * BOARD + taxiC;
+    int head = 0, tail = 0;
+    dist[start] = 0;
+    queue[tail++] = start;
+    while (head < tail) {
+        int cur = queue[head++];
+        int r = cur / BOARD, c = cur % BOARD;
+        for (int d = 0; d < 4; d++) {
+            int nr = r + dR[d], nc = c + dC[d];
+            if (passable(nr, nc, mode) && dist[nr * BOARD + nc] < 0) {
+                dist[nr * BOARD + nc] = dist[cur] + 1;
+                par[nr * BOARD + nc] = cur;
+                queue[tail++] = nr * BOARD + nc;
+            }
+        }
+    }
+
+    // choose the goal cell
+    int best = -1;
+    if (carrying) {
+        if (dist[destR * BOARD + destC] >= 0) best = destR * BOARD + destC;
+    } else {
+        int bestDist = 1000000;
+        for (int i = 0; i < pasCount; i++)
+            for (int d = 0; d < 4; d++) {
+                int nr = pasR[i] + dR[d], nc = pasC[i] + dC[d];
+                if (inside(nr, nc) && dist[nr * BOARD + nc] >= 0 &&
+                    dist[nr * BOARD + nc] < bestDist) {
+                    bestDist = dist[nr * BOARD + nc];
+                    best = nr * BOARD + nc;
+                }
+            }
+    }
+
+    int dir = -1;
+    if (best >= 0 && best != start) {
+        int cur = best;
+        while (par[cur] != start) cur = par[cur];   // walk back to first step
+        int r = cur / BOARD, c = cur % BOARD;
+        for (int d = 0; d < 4; d++)
+            if (taxiR + dR[d] == r && taxiC + dC[d] == c) dir = d;
+    }
+
+    delete[] dist;
+    delete[] par;
+    delete[] queue;
+    return dir;
+}
+
+void autoStep() {
+    // pick up / drop off automatically when in position
+    if (carrying) {
+        if (taxiR == destR && taxiC == destC) { doSpace(); return; }
+    } else {
+        for (int i = 0; i < pasCount; i++)
+            if (manhattan(pasR[i], pasC[i], taxiR, taxiC) == 1) {
+                doSpace();
+                return;
+            }
+    }
+    int d = autoDir(1);
+    if (d < 0) d = autoDir(2);
+    if (d >= 0 && carAt(taxiR + dR[d], taxiC + dC[d]) < 0)
+        tryMoveTaxi(d);
+}
+
+
+// ============================================================
+//  DRAWING
+// ============================================================
+void SetCanvasSize(int width, int height) {
+    glMatrixMode(GL_PROJECTION);
+    glLoadIdentity();
+    glOrtho(0, width, 0, height, -1, 1);
+    glMatrixMode(GL_MODELVIEW);
+    glLoadIdentity();
+}
+
+// pixel position of a board cell (row 0 is at the top)
+int cellX(int c) { return c * CELL; }
+int cellY(int r) { return (BOARD - 1 - r) * CELL; }
+
+// Car drawn from a rectangle and two circles. k is a scale factor
+// (1.0 = one board cell).
+void drawVehicle(float x, float y, float* body, int isTaxi, float k) {
+    DrawRectangle((int)(x + 3 * k), (int)(y + 7 * k), (int)(34 * k), (int)(14 * k), body);
+    DrawRectangle((int)(x + 9 * k), (int)(y + 21 * k), (int)(22 * k), (int)(9 * k), body);
+    DrawRectangle((int)(x + 11 * k), (int)(y + 22 * k), (int)(8 * k), (int)(6 * k), pal[K_SKY]);
+    DrawRectangle((int)(x + 21 * k), (int)(y + 22 * k), (int)(8 * k), (int)(6 * k), pal[K_SKY]);
+    DrawRectangle((int)(x + 34 * k), (int)(y + 13 * k), (int)(4 * k), (int)(4 * k), pal[K_WHITE]);
+    DrawRectangle((int)(x + 3 * k), (int)(y + 13 * k), (int)(3 * k), (int)(4 * k), pal[K_DKRED]);
+    DrawCircle(x + 11 * k, y + 7 * k, 5 * k, pal[K_BLACK]);
+    DrawCircle(x + 29 * k, y + 7 * k, 5 * k, pal[K_BLACK]);
+    DrawCircle(x + 11 * k, y + 7 * k, 2 * k, pal[K_GRAY]);
+    DrawCircle(x + 29 * k, y + 7 * k, 2 * k, pal[K_GRAY]);
+    if (isTaxi) {
+        DrawRectangle((int)(x + 14 * k), (int)(y + 30 * k), (int)(12 * k), (int)(5 * k), pal[K_WHITE]);
+        DrawRectangle((int)(x + 3 * k), (int)(y + 17 * k), (int)(34 * k), (int)(2 * k), pal[K_BLACK]);
+    }
+}
+
+void drawPerson(int x, int y) {
+    DrawCircle(x + 20, y + 31, 4, pal[K_BLACK]);
+    DrawLine(x + 20, y + 27, x + 20, y + 15, 3, pal[K_BLACK]);     // body
+    DrawLine(x + 12, y + 22, x + 28, y + 22, 3, pal[K_BLACK]);     // arms
+    DrawLine(x + 20, y + 15, x + 14, y + 6, 3, pal[K_BLACK]);      // legs
+    DrawLine(x + 20, y + 15, x + 26, y + 6, 3, pal[K_BLACK]);
+}
+
+void drawTree(int x, int y) {
+    DrawRectangle(x + 17, y + 4, 6, 14, pal[K_BROWN]);
+    DrawCircle(x + 20, y + 24, 12, pal[K_FOREST]);
+    DrawCircle(x + 14, y + 20, 7, pal[K_GREEN]);
+    DrawCircle(x + 26, y + 21, 7, pal[K_GREEN]);
+}
+
+void drawBox(int x, int y) {
+    DrawRectangle(x + 6, y + 6, 28, 26, pal[K_PERU]);
+    DrawRectangle(x + 18, y + 6, 4, 26, pal[K_BROWN]);
+    DrawRectangle(x + 6, y + 6, 28, 3, pal[K_BROWN]);
+}
+
+void drawBuilding(int x, int y, int r, int c) {
+    DrawSquare(x, y, CELL, pal[K_BLACK]);
+    for (int k = 0; k < 4; k++) {
+        int wx = x + 7 + (k % 2) * 17;
+        int wy = y + 7 + (k / 2) * 17;
+        int lit = ((r * 5 + c * 3 + k * 2) % 3 == 0);
+        DrawSquare(wx, wy, 7, lit ? pal[K_GOLD] : pal[K_DIM]);
+    }
+}
+
+void drawBoard() {
+    for (int r = 0; r < BOARD; r++)
+        for (int c = 0; c < BOARD; c++) {
+            int x = cellX(c), y = cellY(r);
+            if (grid[r][c] == 1) {
+                drawBuilding(x, y, r, c);
+            } else {
+                DrawSquare(x, y, CELL, pal[K_WHITE]);
+                DrawSquare(x + 18, y + 18, 4, pal[K_GAINS]);   // road dot
+            }
+        }
+}
+
+// draws a line of text
+void text(float x, float y, const string& s, float* col) {
+    DrawText(s, (int)x, (int)y, 12, col);
+}
