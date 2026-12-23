@@ -634,3 +634,175 @@ void moveCars() {
     }
     resetOvertakeFlags();
 }
+// Day 4 : drawing functions and game display
+    DrawString(x, y, s, col);
+}
+
+string timeString() {
+    int secs = (GAME_MS - gameMs + 999) / 1000;
+    if (secs < 0) secs = 0;
+    int m = secs / 60, s = secs % 60;
+    return Num2Str(m) + ":" + (s < 10 ? "0" : "") + Num2Str(s);
+}
+
+void drawSidePanel() {
+    DrawRectangle(PANEL_X, 0, WIN_W - PANEL_X, WIN_H, pal[K_NAVY]);
+    DrawRectangle(0, BOARD * CELL, PANEL_X, WIN_H - BOARD * CELL, pal[K_NAVY]);
+    text(330, 808, "R U S H   H O U R", pal[K_GOLD]);
+
+    int x = PANEL_X + 15;
+    text(x, 780, "SCORE", pal[K_SKY]);
+    text(x, 748, Num2Str(score), score >= WIN_SCORE ? pal[K_LIME] : pal[K_WHITE]);
+    text(x, 700, "TIME LEFT", pal[K_SKY]);
+    text(x, 668, timeString(), pal[K_WHITE]);
+
+    text(x, 620, taxiType == 0 ? "Taxi: Yellow" : "Taxi: Red", pal[K_WHITE]);
+    text(x, 590, "Drops: " + Num2Str(delivered), pal[K_WHITE]);
+    text(x, 560, autoMode ? "Auto: ON" : "Auto: OFF",
+         autoMode ? pal[K_LIME] : pal[K_LTGRAY]);
+
+    // progress bar towards the 100 point goal
+    text(x, 520, "Goal: " + Num2Str(WIN_SCORE), pal[K_SKY]);
+    DrawRectangle(x, 490, 190, 16, pal[K_DIM]);
+    int fill = score;
+    if (fill > WIN_SCORE) fill = WIN_SCORE;
+    if (fill > 0) DrawRectangle(x, 490, fill * 190 / WIN_SCORE, 16, pal[K_LIME]);
+
+    text(x, 440, "Status:", pal[K_SKY]);
+    if (carrying) text(x, 410, "Go to GREEN", pal[K_LIME]);
+    else          text(x, 410, "Find a person", pal[K_WHITE]);
+
+    if (gameMs < msgEnd) text(x, 350, msg, pal[K_ORANGE]);
+
+    text(x, 230, "Arrows: Drive", pal[K_LTGRAY]);
+    text(x, 202, "Space: Pick/Drop", pal[K_LTGRAY]);
+    text(x, 174, "A: Auto mode", pal[K_LTGRAY]);
+    text(x, 146, "P: Pause", pal[K_LTGRAY]);
+    text(x, 118, "Esc: Menu", pal[K_LTGRAY]);
+}
+
+void drawPlay() {
+    drawBoard();
+
+    // destination square, highlighted in green once passenger is on board
+    if (carrying) {
+        int x = cellX(destC), y = cellY(destR);
+        DrawSquare(x, y, CELL, pal[K_GREEN]);
+        DrawSquare(x + 5, y + 5, CELL - 10, pal[K_LIME]);
+        text(x + 14, y + 12, "D", pal[K_DKGREEN]);
+    }
+
+    for (int i = 0; i < obsCount; i++) {
+        if (obsType[i] == 0) drawTree(cellX(obsC[i]), cellY(obsR[i]));
+        else                 drawBox(cellX(obsC[i]), cellY(obsR[i]));
+    }
+    for (int i = 0; i < pasCount; i++)
+        drawPerson(cellX(pasC[i]), cellY(pasR[i]));
+    for (int i = 0; i < carCount; i++)
+        drawVehicle(cellX(carC[i]), cellY(carR[i]), pal[carCol[i]], 0, 1.0f);
+
+    drawVehicle(cellX(taxiC), cellY(taxiR),
+                taxiType == 0 ? pal[K_YELLOW] : pal[K_RED], 1, 1.0f);
+
+    drawSidePanel();
+
+    if (paused) {
+        DrawRectangle(250, 360, 300, 80, pal[K_BLACK]);
+        text(340, 392, "PAUSED", pal[K_GOLD]);
+    }
+}
+
+
+// ---------------- menu screens ----------------
+
+// title, big taxi and decorative road used by all menu screens
+void drawMenuBackground() {
+    DrawRectangle(0, 0, WIN_W, 150, pal[K_DIM]);
+    for (int x = 20; x < WIN_W; x += 90)
+        DrawRectangle(x, 72, 50, 6, pal[K_WHITE]);                 // lane marks
+    drawVehicle(120, 90, pal[K_YELLOW], 1, 1.6f);
+    drawVehicle(700, 90, pal[K_RED], 1, 1.6f);
+    drawVehicle(420, 90, pal[K_BLUE], 0, 1.6f);
+    text(405, 760, "R U S H   H O U R", pal[K_GOLD]);
+    DrawRectangle(300, 740, 420, 4, pal[K_GOLD]);
+}
+
+void drawMenuItems(const char* items[], int count) {
+    for (int i = 0; i < count; i++) {
+        int y = 600 - i * 65;
+        if (i == menuSel) {
+            DrawRectangle(330, y - 14, 360, 48, pal[K_STEEL]);
+            text(350, y, string("> ") + items[i], pal[K_GOLD]);
+        } else {
+            text(350, y, string("  ") + items[i], pal[K_WHITE]);
+        }
+    }
+}
+
+void drawMainMenu() {
+    drawMenuBackground();
+    const char* items[3] = { "1. Play Game", "2. Leader-board", "3. Exit" };
+    drawMenuItems(items, 3);
+    text(310, 330, "Up/Down + Enter, or press 1-3", pal[K_LTGRAY]);
+    text(310, 290, "3 minutes - score 100 to win!", pal[K_LTGRAY]);
+}
+
+void drawColorMenu() {
+    drawMenuBackground();
+    text(380, 690, "Choose your taxi", pal[K_SKY]);
+    const char* items[3] = { "1. Yellow taxi (fast)", "2. Red taxi (slow)", "3. Random" };
+    drawMenuItems(items, 3);
+    text(310, 330, "Esc = back", pal[K_LTGRAY]);
+}
+
+void drawNameScreen() {
+    drawMenuBackground();
+    text(390, 650, "Enter your name:", pal[K_SKY]);
+    DrawRectangle(330, 560, 360, 50, pal[K_WHITE]);
+    text(345, 574, string(playerName) + "_", pal[K_BLACK]);
+    text(350, 500, taxiType == 0 ? "Taxi: Yellow" : "Taxi: Red", pal[K_WHITE]);
+    text(320, 440, "Type a name, then press Enter", pal[K_LTGRAY]);
+}
+
+void drawScoresScreen() {
+    drawMenuBackground();
+    text(400, 680, "TOP 5 SCORES", pal[K_SKY]);
+    for (int i = 0; i < 5; i++) {
+        int y = 600 - i * 55;
+        string line = Num2Str(i + 1) + ".  ";
+        if (i < hsCount) {
+            line += string(hsName[i]) + "   -   " + Num2Str(hsScore[i]);
+            text(340, y, line, pal[K_WHITE]);
+        } else {
+            line += "---";
+            text(340, y, line, pal[K_DIM]);
+        }
+    }
+    if (hsCount == 0) text(340, 300, "No scores yet - go play!", pal[K_LTGRAY]);
+    text(340, 250, "Press any key to go back", pal[K_LTGRAY]);
+}
+
+void drawGameOver() {
+    drawMenuBackground();
+    text(420, 650, "TIME'S UP!", pal[K_WHITE]);
+    if (resultWin) text(420, 590, "YOU WIN!", pal[K_LIME]);
+    else           text(400, 590, "YOU LOSE - TRY AGAIN", pal[K_TOMATO]);
+    text(380, 520, string(playerName) + " scored " + Num2Str(score), pal[K_GOLD]);
+    text(370, 470, "Deliveries: " + Num2Str(delivered), pal[K_WHITE]);
+    text(350, 380, "Press Enter for the main menu", pal[K_LTGRAY]);
+}
+
+void GameDisplay() {
+    if (state == ST_PLAY) glClearColor(0.45, 0.45, 0.45, 1.0);
+    else                  glClearColor(0.05, 0.08, 0.18, 1.0);
+    glClear(GL_COLOR_BUFFER_BIT);
+
+    if (state == ST_MENU)        drawMainMenu();
+    else if (state == ST_COLOR)  drawColorMenu();
+    else if (state == ST_NAME)   drawNameScreen();
+    else if (state == ST_PLAY)   drawPlay();
+    else if (state == ST_SCORES) drawScoresScreen();
+    else if (state == ST_OVER)   drawGameOver();
+
+    glutSwapBuffers();
+}
