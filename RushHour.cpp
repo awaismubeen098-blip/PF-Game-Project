@@ -1,5 +1,3 @@
-
-cons
 // ============================================================
 //  game.cpp  -  Rush Hour  (1 player taxi game)
 //  Department of Computing
@@ -29,9 +27,9 @@ cons
 #include <cstdlib>
 using namespace std;
 
-// ============================================================
+// ===============================
 //  CONSTANTS
-// ============================================================
+// =============================
 const int BOARD    = 20;        // board is BOARD x BOARD cells
 const int CELL     = 40;        // size of one cell in pixels
 const int WIN_W    = 1020;
@@ -497,9 +495,9 @@ void endGame() {
 }
 
 
-// ============================================================
+// ==========================================
 //  OTHER CARS: movement
-// ============================================================
+// =========================================
 int carCanGo(int i, int d) {
     int nr = carR[i] + dR[d], nc = carC[i] + dC[d];
     if (!isRoad(nr, nc)) return 0;
@@ -542,8 +540,8 @@ void moveCars() {
 }
 
 //Day 4
-Automatic driving (BFS) and first drawing functions
-========================================================================
+//Automatic driving (BFS) and first drawing functions
+//====================================================
 
 int passable(int r, int c, int mode) {
     if (!isRoad(r, c)) return 0;
@@ -628,9 +626,9 @@ void autoStep() {
 }
 
 
-// ============================================================
+// ================================
 //  DRAWING
-// ============================================================
+// ================================
 void SetCanvasSize(int width, int height) {
     glMatrixMode(GL_PROJECTION);
     glLoadIdentity();
@@ -710,3 +708,111 @@ void drawBoard() {
 void text(float x, float y, const string& s, float* col) {
     DrawText(s, (int)x, (int)y, 12, col);
 }
+
+//day 5 
+//Input handling
+//========================================
+//  INPUT
+
+// perform the menu item with number sel (0, 1, 2)
+void menuActivate(int sel) {
+    if (state == ST_MENU) {
+        if (sel == 0)      { state = ST_COLOR; menuSel = 0; }
+        else if (sel == 1) { loadHighScores(); state = ST_SCORES; }
+        else if (sel == 2) { freeGame(); exit(0); }
+    }
+    else if (state == ST_COLOR) {
+        if (sel == 0)      taxiType = 0;
+        else if (sel == 1) taxiType = 1;
+        else               taxiType = rnd(2);        // random colour
+        nameLen = 0;
+        playerName[0] = 0;
+        state = ST_NAME;
+    }
+}
+
+void NonPrintableKeys(int key, int x, int y) {
+    if (state == ST_MENU || state == ST_COLOR) {
+        if (key == GLUT_KEY_UP)   menuSel = (menuSel + 2) % 3;
+        if (key == GLUT_KEY_DOWN) menuSel = (menuSel + 1) % 3;
+    }
+    else if (state == ST_PLAY) {
+        int d = -1;
+        if (key == GLUT_KEY_UP)         d = 0;
+        else if (key == GLUT_KEY_RIGHT) d = 1;
+        else if (key == GLUT_KEY_DOWN)  d = 2;
+        else if (key == GLUT_KEY_LEFT)  d = 3;
+        if (d >= 0) { heldDir = d; tapDir = d; }
+    }
+    else if (state == ST_SCORES) {
+        state = ST_MENU;
+    }
+    glutPostRedisplay();
+}
+
+void NonPrintableKeysUp(int key, int x, int y) {
+    int d = -1;
+    if (key == GLUT_KEY_UP)         d = 0;
+    else if (key == GLUT_KEY_RIGHT) d = 1;
+    else if (key == GLUT_KEY_DOWN)  d = 2;
+    else if (key == GLUT_KEY_LEFT)  d = 3;
+    if (d >= 0 && heldDir == d) heldDir = -1;
+}
+
+void PrintableKeys(unsigned char key, int x, int y) {
+
+    if (state == ST_MENU || state == ST_COLOR) {
+        if (key == '1') menuActivate(0);
+        else if (key == '2') menuActivate(1);
+        else if (key == '3') menuActivate(2);
+        else if (key == 13) menuActivate(menuSel);
+        else if (key == KEY_ESC) {
+            if (state == ST_MENU) { freeGame(); exit(0); }
+            state = ST_MENU;
+            menuSel = 0;
+        }
+    }
+    else if (state == ST_NAME) {
+        if (key == KEY_ESC) {
+            state = ST_COLOR;
+            menuSel = 0;
+        }
+        else if (key == 13) {                         // Enter: start game
+            if (nameLen == 0) copyStr(playerName, "Player");
+            newGame();
+        }
+        else if (key == 8 || key == 127) {            // backspace
+            if (nameLen > 0) { nameLen--; playerName[nameLen] = 0; }
+        }
+        else if (key >= 32 && key < 127 && nameLen < NAMELEN) {
+            playerName[nameLen] = (key == ' ') ? '_' : (char)key;
+            nameLen++;
+            playerName[nameLen] = 0;
+        }
+    }
+    else if (state == ST_PLAY) {
+        if (key == KEY_ESC) {
+            state = ST_MENU;
+            menuSel = 0;
+        }
+        else if (key == ' ' && !paused) doSpace();
+        else if (key == 'a' || key == 'A') {
+            autoMode = !autoMode;
+            heldDir = tapDir = -1;
+            setMsg(autoMode ? "Auto ON" : "Auto OFF");
+        }
+        else if (key == 'p' || key == 'P') paused = !paused;
+    }
+    else if (state == ST_SCORES) {
+        state = ST_MENU;
+        menuSel = 0;
+    }
+    else if (state == ST_OVER) {
+        if (key == 13 || key == KEY_ESC) {
+            state = ST_MENU;
+            menuSel = 0;
+        }
+    }
+    glutPostRedisplay();
+}
+// ==========================================================
