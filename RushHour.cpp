@@ -979,3 +979,74 @@ void text(float x, float y, const string& s, float* col) {
 }
 
 }
+// DAY 5 | Partner | ORIGINAL LINES 1134-1201
+// Timer and main function
+
+void Timer(int unused) {
+    int now = glutGet(GLUT_ELAPSED_TIME);
+    int dt = now - lastRealMs;
+    lastRealMs = now;
+    if (dt < 0) dt = 0;
+    if (dt > 100) dt = 100;
+
+    if (state == ST_PLAY && !paused) {
+        gameMs += dt;
+        if (gameMs >= GAME_MS) {
+            gameMs = GAME_MS;
+            endGame();
+        } else {
+            // yellow taxi is faster than red taxi
+            int taxiDelay = (taxiType == 0) ? 110 : 190;
+            if (gameMs - lastTaxiMs >= taxiDelay) {
+                if (autoMode) {
+                    autoStep();
+                    lastTaxiMs = gameMs;
+                } else {
+                    int d = (tapDir >= 0) ? tapDir : heldDir;
+                    if (d >= 0) {
+                        tapDir = -1;
+                        tryMoveTaxi(d);
+                        lastTaxiMs = gameMs;
+                    }
+                }
+            }
+            if (gameMs - lastCarMs >= carDelay) {
+                moveCars();
+                lastCarMs = gameMs;
+            }
+        }
+    }
+
+    glutTimerFunc(20, Timer, 0);
+    glutPostRedisplay();
+}
+
+
+// ============================================================
+//  main
+// ============================================================
+int main(int argc, char* argv[]) {
+
+    InitRandomizer();
+    loadHighScores();
+
+    glutInit(&argc, argv);
+    glutInitDisplayMode(GLUT_DOUBLE | GLUT_RGBA);
+    glutInitWindowPosition(50, 50);
+    glutInitWindowSize(WIN_W, WIN_H);
+    glutCreateWindow("Rush Hour - Department of Computing");
+    SetCanvasSize(WIN_W, WIN_H);
+    glutIgnoreKeyRepeat(1);                 // we track held keys ourselves
+
+    glutDisplayFunc(GameDisplay);
+    glutSpecialFunc(NonPrintableKeys);
+    glutSpecialUpFunc(NonPrintableKeysUp);
+    glutKeyboardFunc(PrintableKeys);
+    lastRealMs = glutGet(GLUT_ELAPSED_TIME);
+    glutTimerFunc(20, Timer, 0);
+
+    glutMainLoop();
+
+    freeGame();
+    return 0;
+}
