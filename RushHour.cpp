@@ -852,10 +852,6 @@ void moveCars()
         {
             chosen = d;
         }
-        if (chosen < 0 && carCanGo(i, d)) 
-        {
-            chosen = d;
-        }
 
         if (chosen < 0) 
         {                         // blocked: pick another way
