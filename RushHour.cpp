@@ -23,6 +23,10 @@
 //    P       : pause          
 //    Esc : back to menu
 // ============================================================
+
+// DAY 1 | Muazzam | 
+// Header, includes, constants and colour palette
+// =======================================================
 #include "util.h"
 #include <iostream>
 #include <fstream>
@@ -295,7 +299,7 @@ float pal[26][3] = {
 // colours that other cars may use (never red or yellow)
 const int CAR_PALETTE[6] = { K_BLUE, K_LIMECAR, K_PURPLE, K_TEAL, K_SLATE, K_DKGREEN };
 
-// DAY 2: BOARD GENERATION
+// DAY 2: BOARD GENERATION | Muazzam |
 // ============================================================
 // Flood fill from the taxi over roads that have no obstacle and
 // no waiting passenger on them. Returns how many cells were reached.
@@ -426,7 +430,6 @@ void generateBoard()
 }
 
 // DAY 2: OBSTACLE, CAR AND PASSENGER PLACEMENT
-
 void placeObstacles() 
 {
     obsCount = 0;
@@ -729,8 +732,11 @@ void doSpace()
     }
 }
 
+// DAY 3 | Muazzam |
+// Leaderboard and other-car movement
+// ===========================================
+
 // LEADERBOARD
-// ============================================================
 void loadHighScores() 
 {
     hsCount = 0;
@@ -799,8 +805,6 @@ void endGame()
     heldDir = tapDir = -1;
     addHighScore(score, playerName);
 }
-
-// ==========================================
 //  OTHER CARS: movement
 // =========================================
 int carCanGo(int i, int d) 
@@ -1135,7 +1139,7 @@ void GameDisplay()
 }
 
 
-//Day 4
+//Day 4 | Muazzam |
 //Automatic driving (BFS) and first drawing functions
 //====================================================
 
@@ -1372,7 +1376,7 @@ void text(float x, float y, const string& s, float* col)
     DrawString(x, y, s, col);
 }
 
-//day 5 
+//day 5 | Muazzam |
 //Input handling
 //========================================
 //  INPUT
@@ -1587,7 +1591,7 @@ void PrintableKeys(unsigned char key, int x, int y)
     glutPostRedisplay();
 }
 
-// DAY 5 | Partner | ORIGINAL LINES 1134-1201
+// DAY 5 | Awais | 
 // Timer and main function
 
 void Timer(int unused) 
